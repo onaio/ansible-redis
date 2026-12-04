@@ -1,1 +1,104 @@
 ---
+- name: Install the C++ compiler Redis 8 needs to build
+  ansible.builtin.apt:
+    name: g++
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  tags:
+    - redis
+
+- name: Read the installed Redis version
+  ansible.builtin.command: "{{ redis_install_dir | default('/opt/redis') }}/bin/redis-server --version"
+  register: redis_installed_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags:
+    - redis
+
+# DavidWittman.redis skips `make install` while redis-server exists, so a version bump would never install.
+- name: Remove the old redis-server so the requested version installs
+  ansible.builtin.file:
+    path: "{{ redis_install_dir | default('/opt/redis') }}/bin/redis-server"
+    state: absent
+  become: true
+  when:
+    - redis_installed_version.rc == 0
+    - ('v=' ~ redis_version ~ ' ') not in redis_installed_version.stdout
+  notify: restart redis
+  tags:
+    - redis
+
+- name: Download the Redis source
+  ansible.builtin.get_url:
+    url: "{{ redis_download_url | default('http://download.redis.io/releases/redis-' ~ redis_version ~ '.tar.gz') }}"
+    dest: "/usr/local/src/redis-{{ redis_version }}.tar.gz"
+    mode: "0644"
+  become: true
+  tags:
+    - redis
+
+- name: Extract the Redis source
+  ansible.builtin.unarchive:
+    src: "/usr/local/src/redis-{{ redis_version }}.tar.gz"
+    dest: /usr/local/src
+    remote_src: true
+    creates: "/usr/local/src/redis-{{ redis_version }}/Makefile"
+  become: true
+  tags:
+    - redis
+
+# From Redis 8.10 a plain `make` also builds the bundled modules, which need toolchains this role does not install.
+# DavidWittman.redis skips its own compile once src/redis-server exists.
+- name: Build the Redis server without the bundled modules
+  ansible.builtin.shell: >-
+    umask 0022 && make -C src -j{{ ansible_facts['processor_nproc'] | default(1) }} all
+    {{ 'BUILD_TLS=yes' if redis_make_tls | default(false) | bool else '' }}
+  args:
+    chdir: "/usr/local/src/redis-{{ redis_version }}"
+    creates: "/usr/local/src/redis-{{ redis_version }}/src/redis-server"
+  become: true
+  tags:
+    - redis
+
+- name: Install and configure Redis
+  ansible.builtin.import_role:
+    name: DavidWittman.redis
+  vars:
+    redis_bind: "{{ redis_bind_address }}"
+  become: true
+  tags:
+    - redis
+
+- name: Import GPG keys for backups
+  ansible.builtin.import_role:
+    name: onaio.gpg-import
+  vars:
+    gpg_user: "{{ redis_backup_system_user }}"
+    gpg_group: "{{ redis_backup_system_group }}"
+    gpg_private_key: "{{ redis_backup_gpg_private_key }}"
+    gpg_private_key_passphrase: "{{ redis_backup_gpg_pass }}"
+    gpg_public_key: "{{ redis_backup_gpg_public_key }}"
+    gpg_trust_file: "{{ redis_backup_gpg_trust_file }}"
+  when: redis_backup_enabled | bool and redis_backup_import_gpg_keys | bool
+  tags:
+    - backup
+    - gpg-import
+
+- name: Back up Redis
+  ansible.builtin.import_role:
+    name: onaio.backup
+  vars:
+    backup_cron_filename: "{{ redis_backup_cron_filename }}"
+    backup_enabled: "{{ redis_backup_enabled }}"
+    backup_profiles: "{{ redis_backup_profiles }}"
+    backup_max_age: "{{ redis_backup_max_age }}"
+    backup_full_max_age: "{{ redis_backup_full_max_age }}"
+    backup_target_user: "{{ redis_backup_target_user }}"
+    backup_target_pass: "{{ redis_backup_target_pass }}"
+  become: true
+  when: redis_backup_enabled | bool
+  tags:
+    - backup

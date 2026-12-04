@@ -1,0 +1,11 @@
+---
+- name: Prepare
+  hosts: all
+  vars:
+    redis_version: "8.2.1"
+    redis_bind_address: "127.0.0.1"
+    redis_backup_enabled: false
+  tasks:
+    - name: Install an older Redis to upgrade from
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"

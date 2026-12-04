@@ -1,0 +1,11 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    redis_version: "8.10.2"
+    redis_bind_address: "127.0.0.1"
+    redis_backup_enabled: false
+  tasks:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
