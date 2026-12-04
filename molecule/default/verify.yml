@@ -1,0 +1,19 @@
+---
+- name: Verify
+  hosts: all
+  tasks:
+    - name: Ping Redis
+      ansible.builtin.command: /opt/redis/bin/redis-cli -h 127.0.0.1 ping
+      register: redis_ping
+      changed_when: false
+
+    - name: Read the running Redis version
+      ansible.builtin.command: /opt/redis/bin/redis-cli -h 127.0.0.1 info server
+      register: redis_info
+      changed_when: false
+
+    - name: Assert Redis answers and runs the requested version
+      ansible.builtin.assert:
+        that:
+          - redis_ping.stdout == 'PONG'
+          - "'redis_version:7.4.2' in redis_info.stdout"

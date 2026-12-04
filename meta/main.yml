@@ -1,10 +1,19 @@
 ---
 galaxy_info:
+  role_name: redis
+  namespace: onaio
   author: Ona Engineering
   description: This role is used to install and configure Redis
-  min_ansible_version: 2.1
+  company: Ona Systems Inc.
+  min_ansible_version: "2.16"
   license: MIT
-  categories:
+  platforms:
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+        - resolute
+  galaxy_tags:
     - redis
 dependencies:
   - role: DavidWittman.redis
@@ -22,7 +31,7 @@ dependencies:
       gpg_private_key_passphrase: "{{ redis_backup_gpg_pass }}"
       gpg_public_key: "{{ redis_backup_gpg_public_key }}"
       gpg_trust_file: "{{ redis_backup_gpg_trust_file }}"
-    when: redis_backup_enabled == true and redis_backup_import_gpg_keys == true
+    when: redis_backup_enabled | bool and redis_backup_import_gpg_keys | bool
     tags:
       - backup
       - gpg-import
