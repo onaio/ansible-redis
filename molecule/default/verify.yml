@@ -16,4 +16,4 @@
       ansible.builtin.assert:
         that:
           - redis_ping.stdout == 'PONG'
-          - "'redis_version:7.4.2' in redis_info.stdout"
+          - "'redis_version:8.10.2' in redis_info.stdout"
