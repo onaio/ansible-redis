@@ -31,6 +31,38 @@
   tags:
     - redis
 
+- name: Download the Redis source
+  ansible.builtin.get_url:
+    url: "{{ redis_download_url | default('http://download.redis.io/releases/redis-' ~ redis_version ~ '.tar.gz') }}"
+    dest: "/usr/local/src/redis-{{ redis_version }}.tar.gz"
+    mode: "0644"
+  become: true
+  tags:
+    - redis
+
+- name: Extract the Redis source
+  ansible.builtin.unarchive:
+    src: "/usr/local/src/redis-{{ redis_version }}.tar.gz"
+    dest: /usr/local/src
+    remote_src: true
+    creates: "/usr/local/src/redis-{{ redis_version }}/Makefile"
+  become: true
+  tags:
+    - redis
+
+# From Redis 8.10 a plain `make` also builds the bundled modules, which need toolchains this role does not install.
+# DavidWittman.redis skips its own compile once src/redis-server exists.
+- name: Build the Redis server without the bundled modules
+  ansible.builtin.shell: >-
+    umask 0022 && make -C src -j{{ ansible_facts['processor_nproc'] | default(1) }} all
+    {{ 'BUILD_TLS=yes' if redis_make_tls | default(false) | bool else '' }}
+  args:
+    chdir: "/usr/local/src/redis-{{ redis_version }}"
+    creates: "/usr/local/src/redis-{{ redis_version }}/src/redis-server"
+  become: true
+  tags:
+    - redis
+
 - name: Install and configure Redis
   ansible.builtin.import_role:
     name: DavidWittman.redis
